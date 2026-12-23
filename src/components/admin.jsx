@@ -1,64 +1,96 @@
-import '../css/admin.css'
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import { API, nice } from '../api';
 
-const AdminPanel = () => {
-  const [pendingEvents, setPendingEvents] = useState([]);
+const LOGIN = new URL('/admin/login', API).href;
+const auth = (token) => ({ headers: { Authorization: `Bearer ${token}` } });
 
-  useEffect(() => {
-    const fetchPendingEvents = async () => {
-      try {
-        const response = await axios.get('https://community-calendar-backend.onrender.com/details/pending');
-        setPendingEvents(response.data);
-      } catch (error) {
-        console.error('Error fetching pending events:', error);
-      }
-    };
+export default function AdminPanel() {
+  const [token, setToken] = useState(() => sessionStorage.getItem('adminToken') || '');
+  const [password, setPassword] = useState('');
+  const [pending, setPending] = useState([]);
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
 
-    fetchPendingEvents();
+  const logout = useCallback((note = '') => {
+    sessionStorage.removeItem('adminToken');
+    setToken('');
+    setPending([]);
+    setMessage(note);
   }, []);
 
-  const handleApprove = async (id) => {
+  const fail = useCallback((err, fallback) => {
+    if (err.response?.status === 401) logout('Your session ended. Log in again.');
+    else setMessage(fallback);
+  }, [logout]);
+
+  useEffect(() => {
+    if (!token) return;
+    setMessage('Loading pending events…');
+    axios.get(`${API}/pending`, auth(token))
+      .then(({ data }) => { setPending(data); setMessage(data.length ? '' : 'Nothing waiting for review.'); })
+      .catch((err) => fail(err, 'Pending events couldn’t be loaded. Refresh to try again.'));
+  }, [token, fail]);
+
+  const login = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setMessage('');
     try {
-      await axios.put(`https://community-calendar-backend.onrender.com/details/${id}/approve`);
-      setPendingEvents(pendingEvents.filter(event => event._id !== id));
-    } catch (error) {
-      console.error('Error approving event:', error);
+      const { data } = await axios.post(LOGIN, { password });
+      sessionStorage.setItem('adminToken', data.token);
+      setToken(data.token);
+      setPassword('');
+    } catch (err) {
+      setMessage(err.response?.data?.message || 'Couldn’t reach the server. Try again.');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleReject = async (id) => {
+  const decide = async (id, action) => {
     try {
-      await axios.put(`https://community-calendar-backend.onrender.com/details/${id}/reject`);
-      setPendingEvents(pendingEvents.filter(event => event._id !== id));
-    } catch (error) {
-      console.error('Error rejecting event:', error);
+      await axios.put(`${API}/${id}/${action}`, null, auth(token));
+      setPending((items) => items.filter((e) => e._id !== id));
+      setMessage('');
+    } catch (err) {
+      fail(err, `Couldn’t ${action} that event. Try again.`);
     }
   };
+
+  if (!token) {
+    return (
+      <main className="page narrow">
+        <h1>Admin login</h1>
+        <form className="panel" onSubmit={login}>
+          <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          <button className="btn" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
+          <p role="status">{message}</p>
+        </form>
+      </main>
+    );
+  }
 
   return (
-    <div>
-      <h1 className='ah'>Admin Panel</h1>
-      <h2 className='ash'>Pending Events</h2>
-      {pendingEvents.length === 0 ? (
-        <p>No pending events.</p>
-      ) : (
-        <ul>
-          {pendingEvents.map(event => (
-            <p className='ebox' key={event._id}>
-              <h2>{event.Title}</h2>
-              <hr></hr>
-              <p><strong>Date:</strong> {new Date(event.Date).toLocaleString()}</p>
-              <p><strong>Description:</strong> {event.Description}</p>
-              <p><strong>Category:</strong> {event.Category}</p>
-              <button className='acbtn' onClick={() => handleApprove(event._id)}>Approve</button>
-              <button className='rjbtn' onClick={() => handleReject(event._id)}>Reject</button>
-            </p>
-          ))}
-        </ul>
-      )}
-    </div>
+    <main className="page">
+      <div className="head">
+        <h1>Pending events</h1>
+        <button className="btn ghost" onClick={() => logout()}>Log out</button>
+      </div>
+      <p role="status" className="muted">{message}</p>
+      <div className="cards">
+        {pending.map((e) => (
+          <article className="panel" key={e._id}>
+            <h2>{e.Title}</h2>
+            <p className="muted">{nice(e.Date)}, {e.Category}</p>
+            <p>{e.Description}</p>
+            <div className="actions">
+              <button className="btn" onClick={() => decide(e._id, 'approve')}>Approve</button>
+              <button className="btn ghost" onClick={() => decide(e._id, 'reject')}>Reject</button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </main>
   );
-};
-
-export default AdminPanel;
+}

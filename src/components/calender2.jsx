@@ -1,62 +1,80 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
-import interactionPlugin from '@fullcalendar/interaction';
 import axios from 'axios';
-import '../css/Calendar.css';
+import { API, CATEGORIES, day, nice } from '../api';
 
-const CalendarPage = () => {
+export default function CalendarPage() {
   const [events, setEvents] = useState([]);
-  const [selectedEvent, setSelectedEvent] = useState(null);
+  const [status, setStatus] = useState('loading');
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('');
+  const [selected, setSelected] = useState(null);
+  const dialog = useRef(null);
 
   useEffect(() => {
-    const fetchEvents = async () => {
-      try {
-        const response = await axios.get('https://community-calendar-backend.onrender.com/details');
-        console.log('Fetched events:', response.data); 
-         
-        const formattedEvents = response.data.map(event => ({
-          title: event.Title,
-          start: event.Date,
-          description: event.Description,
-          category: event.Category,
-          id: event._id,
-        }));
-
-        console.log('Formatted events:', formattedEvents);
-        setEvents(formattedEvents);
-      } catch (error) {
-        console.error('Error fetching events:', error);
-      }
-    };
-
-    fetchEvents();
+    axios.get(API)
+      .then(({ data }) => {
+        setEvents(data.map((e) => ({
+          id: e._id, title: e.Title, start: day(e.Date), description: e.Description,
+          category: e.Category, color: CATEGORIES[e.Category] || '#17503f',
+        })));
+        setStatus('ready');
+      })
+      .catch(() => setStatus('error'));
   }, []);
-  const handleEventClick = (info) => {
-    setSelectedEvent(info.event);
-  };
+
+  useEffect(() => { if (selected) dialog.current.showModal(); }, [selected]);
+
+  const shown = events.filter((e) =>
+    (!category || e.category === category) &&
+    `${e.title} ${e.description}`.toLowerCase().includes(query.toLowerCase()));
+  const today = new Date().toLocaleDateString('en-CA');
+  const upcoming = shown.filter((e) => e.start >= today).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 5);
 
   return (
-    <div className="calendar-container">
-      <FullCalendar
-        plugins={[dayGridPlugin, interactionPlugin]}
-        initialView="dayGridMonth"
-        selectable={true}
-        eventClick={handleEventClick}
-        events={events}
-      />
-      {selectedEvent && (
-         <div className="event-details-box">
-           <h2>{selectedEvent.title}</h2>
-           <hr></hr>
-           <p><strong>Date:</strong> {selectedEvent.start.toLocaleString()}</p>
-           <p><strong>Description:</strong> {selectedEvent.extendedProps.description}</p>
-           <p><strong>Category:</strong> {selectedEvent.extendedProps.category}</p>
-           <button onClick={() => setSelectedEvent(null)}>Close</button>
-         </div>
-       )}
-    </div>
+    <>
+      <div className="filters">
+        <input type="search" aria-label="Search events" placeholder="Search events" value={query} onChange={(e) => setQuery(e.target.value)} />
+        {['', ...Object.keys(CATEGORIES)].map((c) => (
+          <button key={c} className="chip" style={{ '--c': CATEGORIES[c] }} aria-pressed={category === c} onClick={() => setCategory(c)}>
+            {c || 'All'}
+          </button>
+        ))}
+      </div>
+      <p role="status" className="muted">
+        {status === 'loading' && 'Loading events. The server can take a minute to wake up.'}
+        {status === 'error' && 'Events couldn’t be loaded. Refresh the page to try again.'}
+      </p>
+      <div className="layout">
+        <div className="panel">
+          <FullCalendar plugins={[dayGridPlugin]} initialView="dayGridMonth" height="auto" dayMaxEvents={3}
+            events={shown} eventDisplay="block" eventClick={({ event }) => setSelected(events.find((e) => e.id === event.id))} />
+        </div>
+        <aside className="panel">
+          <h2>Coming up</h2>
+          {status === 'ready' && !upcoming.length && <p className="muted">No upcoming events match.</p>}
+          <ul className="list">
+            {upcoming.map((e) => (
+              <li key={e.id}>
+                <button style={{ '--c': e.color }} onClick={() => setSelected(e)}>
+                  <strong>{e.title}</strong><br /><span className="muted">{nice(e.start)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
+      <dialog ref={dialog} onClose={() => setSelected(null)}>
+        {selected && (
+          <>
+            <h2>{selected.title}</h2>
+            <p className="muted">{nice(selected.start)}, {selected.category}</p>
+            <p>{selected.description}</p>
+            <div className="actions"><button className="btn" onClick={() => dialog.current.close()}>Close</button></div>
+          </>
+        )}
+      </dialog>
+    </>
   );
-};
-
-export default CalendarPage;
+}

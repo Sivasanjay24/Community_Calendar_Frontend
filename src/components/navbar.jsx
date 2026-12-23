@@ -1,21 +1,14 @@
-import { useState } from 'react';
-import {Link} from 'react-router-dom'
-import '../css/navbar.css'
-import Search from './search'
-import Home from './home'
-const Navbar = () => {
-  var [dd,showdd] =useState(false)
-  return (
-    <div className='navbar'>
-      <h1>Community Calendar</h1>
-    <Link className="navcon" to='/'>Home</Link>
-    <div onClick={()=>showdd(!dd)} className="navcon">Search</div>
-    {/* <Link className="navcon" to='/events'>Events</Link> */}
-    <Link className="navcon" to='/admin'>Admin</Link>
-    {dd && <Search/>}
-    </div>
-    
-  );
-};
+import { Link, NavLink } from 'react-router-dom';
 
-export default Navbar;
+export default function Navbar() {
+  return (
+    <header className="nav">
+      <Link className="brand" to="/">Community Calendar</Link>
+      <nav>
+        <NavLink to="/">Calendar</NavLink>
+        <NavLink to="/eventsub">Submit event</NavLink>
+        <NavLink to="/admin">Admin</NavLink>
+      </nav>
+    </header>
+  );
+}

@@ -1,16 +1,17 @@
-import '../css/home.css'
-import React from 'react'
-import Cal from './calender2'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router-dom';
+import CalendarPage from './calender2';
 
-function home() {
+export default function Home() {
   return (
-    <div>
-      <h1 className='hometitle'>Events Calendar</h1>
-      <Cal/>
-      <center><Link className="b" to='/eventsub'><button className='hb'>Submit Events</button></Link></center>
-    </div>
-  )
+    <main className="page">
+      <div className="head">
+        <div>
+          <h1>What’s on nearby</h1>
+          <p className="muted">Meetings, music, matches, festivals and markets.</p>
+        </div>
+        <Link className="btn gold" to="/eventsub">Submit an event</Link>
+      </div>
+      <CalendarPage />
+    </main>
+  );
 }
-
-export default home
